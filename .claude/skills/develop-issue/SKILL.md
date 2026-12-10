@@ -3,7 +3,7 @@ name: develop-issue
 description: >-
   Implements an approved Forgejo issue through the development cycle (step/todo →
   step/doing → step/review → step/testing → step/uat): branches from main
-  (trunk-based) into short-lived cursor/*, codes against acceptance criteria, opens a WIP PR, assigns the
+  (trunk-based) into short-lived feature/*, codes against acceptance criteria, opens a WIP PR, assigns the
   issue to the user, and advances one step/* label per run. Use when the user points at a bug/defect/dependencies/story/change
   ticket, asks to develop/implement an issue, or run the development runner manually.
 ---
@@ -79,7 +79,7 @@ Keep the ticket's Forgejo status current **as you go**. These updates do not wai
 Task Progress:
 - [ ] Step 1: Resolve issue reference
 - [ ] Step 2: Fetch issue + confirm developable; note the current step/*; assign to user (step/todo → step/doing)
-- [ ] Step 3: Create/use short-lived cursor/* branch from main
+- [ ] Step 3: Create/use short-lived feature/* branch from main
 - [ ] Step 4: Implement (criteria + codebase)
 - [ ] Step 5: Verify (lint/test/build as appropriate)
 - [ ] Step 6: Open or update PR; make this run's one step/* transition
@@ -104,7 +104,7 @@ Use **user-forgejo**:
 1. `get_issue` — title, body, labels, milestone, assignees
 2. `list_issue_comments` — test plans, prior failure notes, Q&A
 3. Fetch linked parents (`Epic: #543`, `Parent: #531`) when they constrain scope
-4. Find an existing PR for this issue (`list_pull_requests` / search title `#{index}` / `cursor/{index}-*`)
+4. Find an existing PR for this issue (`list_pull_requests` / search title `#{index}` / `feature/{index}-*`)
 
 Redirect if out of scope (see above). If criteria are missing or the work is unclear after reading body + comments: assign to the user, comment, add `blocked`, **stop** — do not invent scope.
 
@@ -116,18 +116,18 @@ The repo uses **trunk-based development**: `main` is the trunk and the only long
 
 | Situation | Base | Working branch |
 |-----------|------|----------------|
-| Any work (story, change, bug, defect, dependencies, urgent fix) | `main` | `cursor/{index}-{short-slug}` |
+| Any work (story, change, bug, defect, dependencies, urgent fix) | `main` | `feature/{index}-{short-slug}` |
 | Human branch already exists for the issue | Use that branch; do not rename | — |
 
 ```bash
 git fetch origin
-git checkout -B cursor/{index}-{short-slug} origin/main
+git checkout -B feature/{index}-{short-slug} origin/main
 ```
 
 - The issue milestone does **not** pick a base branch; it is only for tracking.
 - Keep branches **short-lived** and small: one issue per branch, no unrelated tickets. If a ticket is large, ask whether to split it rather than holding a long-running branch.
 - Keep the branch current with `main` (`git fetch origin && git rebase origin/main`) before pushing / marking ready; resolve conflicts on the working branch.
-- Push with `-u` when opening/updating the PR. `--force-with-lease` is fine on your own `cursor/*` branch after a rebase.
+- Push with `-u` when opening/updating the PR. `--force-with-lease` is fine on your own `feature/*` branch after a rebase.
 - Never commit or push directly to `main`; changes land via PR only.
 
 ### Step 4: Implement
@@ -149,7 +149,7 @@ cargo test
 cargo build
 ```
 
-CI (`.forgejo/workflows/test.yml`) runs `cargo build` and `cargo test` on `cursor/*` pushes, so those two must pass. Fix `fmt`/`clippy` issues in code you touched; don't reformat unrelated files.
+CI (`.forgejo/workflows/test.yml`) runs `cargo build` and `cargo test` on `feature/*` pushes, so those two must pass. Fix `fmt`/`clippy` issues in code you touched; don't reformat unrelated files.
 
 For `step/testing`, also walk the issue’s QA test-plan comment (from planning) and note pass/fail in an issue comment.
 
@@ -157,7 +157,7 @@ For `step/testing`, also walk the issue’s QA test-plan comment (from planning)
 
 **PR**
 
-- Head: `cursor/{index}-{short-slug}` → base: `main`
+- Head: `feature/{index}-{short-slug}` → base: `main`
 - Title: concise; include `(#{index})`
 - Body: use `.forgejo/PULL_REQUEST_TEMPLATE.md` if it exists; link the issue as a plain reference (e.g. `Ticket: #{index}`); summarize changes + how tested
 - **Never use closing keywords** (`Fixes`, `Closes`, `Resolves` and their variants) for the issue in the PR title, body or commit messages. The issue must stay open after merge so it can go through `step/testing` and `step/uat`. The human closes it after UAT.
