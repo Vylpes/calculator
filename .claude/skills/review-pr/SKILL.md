@@ -81,9 +81,10 @@ Check for:
 - Correctness vs PR description and linked acceptance criteria
 - Tests / docs updated when behaviour changes
 - Security and data-handling footguns
-- Breakage of registry/handlers patterns (`docs/development.md`) when touching bot wiring
-- CI-relevant risk: would `yarn lint` / `yarn test` / `yarn build` likely fail?
+- Breakage of existing module boundaries (e.g. calculator logic vs CLI/GUI front-ends in `src/`)
+- CI-relevant risk: would `cargo build` / `cargo test` (run by `.forgejo/workflows/test.yml`) likely fail? Note `cargo fmt` / `cargo clippy` issues in changed code as non-blocking unless they'd break the build
 - Closing keywords: does the PR title, body or any commit message reference a ticket with `Fixes` / `Closes` / `Resolves` (or variants such as `fix`, `closed`, `resolve`)? Merging would auto-close the ticket and skip `step/testing` and `step/uat`. Treat this as a **Request changes** blocker; ask for a plain reference such as `Ticket: #n`.
+- Trunk-based branching: the PR base must be `main` (no `release/*` / `hotfix/*` branches exist). A PR targeting anything else is a **Request changes** blocker. Flag (non-blocking) a head branch that is far behind `main` or bundles several unrelated tickets, since branches should be short-lived and single-issue.
 
 Keep inline comments rare — only for concrete line-level blockers or high-value pointers. Prefer summarizing in the review body unless an inline note clearly helps.
 

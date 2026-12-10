@@ -4,15 +4,15 @@
 
 **Title:** Align docs/effects.md with dynamic unclaimed chance  
 **Labels:** `type/change`, `step/todo`  
-**Milestone:** `0.14.0` → base `release/0.14.0` (or current target release line)
+**Milestone:** `0.14.0` (tracking only) → base `main`
 
 ### Actions
 
 1. Confirm no `needs/*`; criteria are clear → pick up
 2. `step/todo` → `step/doing`
-3. Branch: `cursor/528-effects-unclaimed-docs` from `origin/release/…`
-4. Edit `docs/effects.md` only; extend CHANGELOG; run lint if needed
-5. Open draft PR → `release/…` with `Ticket: #528` (no closing keyword)
+3. Branch: `cursor/528-effects-unclaimed-docs` from `origin/main`
+4. Edit `docs/effects.md` only; run `cargo test` if needed
+5. Open draft PR → `main` with `Ticket: #528` (no closing keyword)
 6. Stop at `step/doing` and report. **Next run:** finish/self-check, undraft PR, `step/doing` → `step/review`, stop for human approve
 
 ---
@@ -30,7 +30,7 @@ Do **not** implement. If the human linked it anyway, confirm blocker still appli
 
 Issue has a planning **Test Plan** comment. PR is merged or still open per human process; label is `step/testing`.
 
-1. Run `yarn lint`, `yarn test`, `yarn build`
+1. Run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo build`
 2. Execute manual rows from the test-plan comment against criteria
 3. **Pass:** comment results → `step/testing` → `step/uat`
 4. **Fail:** comment failure notes → `step/testing` → `step/todo` (human or a later develop pass fixes)
