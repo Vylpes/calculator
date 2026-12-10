@@ -2,7 +2,7 @@
 name: triage-issue
 description: >-
   Triages Forgejo idea, epic, investigation, spike, alert, or incident issues:
-  explores the codebase, asks clarifying questions, proposes follow-on epics or
+  assigns the issue to the user, explores the codebase, asks clarifying questions, proposes follow-on epics or
   stories, and creates unassigned needs/criteria tickets after approval. Use when
   the user points at a triage-type ticket, asks to break down an epic/idea, spawn
   stories, or run the triage runner manually.
@@ -12,7 +12,16 @@ description: >-
 
 Manual counterpart to the **Forgejo triage runner**. Work a user-specified triage issue: clarify, propose structure, and optionally create follow-on tickets. **No implementation PRs.**
 
-**Do not create or edit issues until the user approves the proposal.**
+**Do not create or edit issues until the user approves the proposal.** The exception is the status updates below.
+
+## Status updates (always)
+
+- **Assign the parent on pickup:** once Step 2 confirms a triage type, call `get_authenticated_user` and take its `login`. Then call `edit_issue` with `assignees` set to the existing assignees plus that login. Do not drop anyone already assigned. This does not wait for proposal approval. Child tickets you create stay **unassigned**.
+- **Labels:** add `question` to the parent when you stop for answers, and remove it once they are answered. If the parent carries a `step/*` label, move it as the work moves (`step/todo` → `step/doing` on pickup).
+- **How to change labels:** these are org labels, and `remove_issue_label` returns 422 for them. Use `replace_issue_labels` with the full id list instead: the current ids from `get_issue.labels`, minus the old label, plus the new one. Keep `type/*` and every unrelated label.
+- **RabbitLabs org label ids.** Listing org labels returns 403 and the `labels` filter is ignored; verify an id with `get_org_label` if needed:
+  - `needs/criteria` 215, `question` 224, `blocked` 221, `step/todo` 311, `step/doing` 312
+  - `type/story` 209, `type/epic` 210, `type/idea` 265, `type/change` 273, `type/bug` 207, `type/spike` 212, `type/investigation` 306
 
 ## Inputs
 
@@ -67,6 +76,8 @@ Use **user-forgejo**:
 
 If `needs/*` present → stop, suggest `plan-issue`.  
 If not a triage `type/*` → stop with a short explanation.
+
+Otherwise assign the parent to the authenticated user now (see Status updates) before exploring.
 
 ### Step 3: Explore
 
@@ -128,8 +139,7 @@ If only questions: after approval of question text, comment on the parent and ad
 1. `create_issue_comment` on the parent with findings / plan / links as appropriate
 2. For each approved child: `create_issue` with title, body, labels (`needs/criteria` + type), milestone; **no assignees**
 3. Optionally update the parent body task list with new `#n` links (`edit_issue`) when that matches existing epic style
-4. Resolve label ids from `get_issue.labels` on examples or `list_issues` + `labels` filter  
-   Known External ids: `needs/criteria` 292, `type/story` 304, `type/epic` 300, `type/idea` 301, `question` 322
+4. Use the label ids in Status updates
 
 Do not merge, branch, or implement.
 
@@ -148,7 +158,8 @@ Do not merge, branch, or implement.
 | Comment | `create_issue_comment` |
 | Create | `create_issue` |
 | Edit parent | `edit_issue` |
-| Labels | `add_issue_labels`, `remove_issue_label` |
+| Labels | `replace_issue_labels` (not `remove_issue_label`; it 422s on org labels) |
+| Assign parent | `get_authenticated_user`, `edit_issue` (`assignees`) |
 
 Read MCP tool schemas before calling.
 
@@ -156,5 +167,5 @@ Read MCP tool schemas before calling.
 
 - Examples: [examples.md](examples.md)
 - Template: `.forgejo/ISSUE_TEMPLATE.md`
-- Planning follow-up: `.cursor/skills/plan-issue/SKILL.md`
-- Implementation follow-up: `.cursor/skills/develop-issue/SKILL.md`
+- Planning follow-up: `.claude/skills/plan-issue/SKILL.md`
+- Implementation follow-up: `.claude/skills/develop-issue/SKILL.md`

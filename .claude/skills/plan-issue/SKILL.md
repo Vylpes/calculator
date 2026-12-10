@@ -2,9 +2,9 @@
 name: plan-issue
 description: >-
   Advances a Forgejo issue one step through the planning cycle (needs/criteria →
-  needs/estimate → needs/test → needs/approval). Explores the codebase, drafts
-  the step outcome, raises question comments when blocked, and updates the issue
-  after approval. Use when the user points at a needs/* ticket, asks to plan an
+  needs/estimate → needs/tests → needs/approval). Explores the codebase, drafts
+  the step outcome, raises question comments when blocked, assigns the issue to
+  the user, and updates needs/* labels after approval. Use when the user points at a needs/* ticket, asks to plan an
   issue, progress criteria/estimate/test, or run the planning runner manually.
 ---
 
@@ -12,7 +12,19 @@ description: >-
 
 Manual counterpart to the **Forgejo planning runner**. Progress **one** `needs/*` step on a user-specified issue. **No implementation, branches, or PRs.**
 
-**Do not mutate Forgejo until the user approves the draft** (except posting a `question` comment when you must stop for answers — still show the questions in chat first).
+**Do not mutate Forgejo content until the user approves the draft.** There are two exceptions:
+
+- Posting a `question` comment when you must stop for answers. Still show the questions in chat first.
+- The status updates below, which happen as you go.
+
+## Status updates (always)
+
+- **Assign on pickup:** once Step 2 confirms the issue has a `needs/*` label, call `get_authenticated_user` and take its `login`. Then call `edit_issue` with `assignees` set to the existing assignees plus that login. Do not drop anyone already assigned. This does not wait for draft approval.
+- **Move `needs/*` when the step completes.** Apply the transition as soon as the approved outcome is posted, in the same Step 6 pass. Add `question` when you stop for answers, and remove it once they are answered.
+- **How to change labels:** these are org labels, and `remove_issue_label` returns 422 for them. Use `replace_issue_labels` with the full id list instead: the current ids from `get_issue.labels`, minus the old `needs/*` (or `question`), plus the new one. Keep `type/*` and every unrelated label.
+- **RabbitLabs org label ids.** Listing org labels returns 403 and the `labels` filter is ignored; verify an id with `get_org_label` if needed:
+  - `needs/criteria` 215, `needs/estimate` 216, `needs/tests` 257, `needs/approval` 272
+  - `question` 224, `blocked` 221
 
 ## Inputs
 
@@ -29,8 +41,8 @@ Only one `needs/*` label at a time (`exclusive`). Never skip ahead.
 | Current | Work | On success | If unclear |
 |---------|------|------------|------------|
 | `needs/criteria` | Flesh out acceptance criteria in the issue body | → `needs/estimate` | Comment questions, add `question`, **stop** |
-| `needs/estimate` | Set story points; justify briefly in chat | → `needs/test` | → back to `needs/criteria` |
-| `needs/test` | Comment a QA test script vs the criteria | → `needs/approval` | → back to `needs/criteria` |
+| `needs/estimate` | Set story points; justify briefly in chat | → `needs/tests` | → back to `needs/criteria` |
+| `needs/tests` | Comment a QA test script vs the criteria | → `needs/approval` | → back to `needs/criteria` |
 | `needs/approval` | **Stop.** Never remove this label | — | Human removes it when work may begin |
 
 ## Workflow
@@ -38,7 +50,7 @@ Only one `needs/*` label at a time (`exclusive`). Never skip ahead.
 ```
 Task Progress:
 - [ ] Step 1: Resolve issue reference
-- [ ] Step 2: Fetch issue + detect needs/* step
+- [ ] Step 2: Fetch issue + detect needs/* step; assign to user
 - [ ] Step 3: Explore codebase (criteria / estimate / test)
 - [ ] Step 4: Draft the step outcome
 - [ ] Step 5: Present draft (and questions if any)
@@ -67,6 +79,8 @@ Use **user-forgejo**:
 If there is **no** `needs/*` label, stop and say this skill is for planning only (use `triage-issue` for idea/epic/investigation/spike/alert/incident).
 
 If `question` is present and comments show unanswered agent questions, **stop** — wait for the human reply (or continue only if they answered in chat / comments).
+
+Otherwise assign the issue to the authenticated user now (see Status updates) before exploring.
 
 ### Step 3: Explore codebase
 
@@ -102,7 +116,7 @@ See [examples.md](examples.md).
 
 Propose story points for the `Story Points:` field (Fibonacci-style: 1, 2, 3, 5, 8, …). Short rationale in chat from scope + codebase touch points. If criteria are too vague to estimate, draft a move **back** to `needs/criteria` instead.
 
-#### `needs/test`
+#### `needs/tests`
 
 Draft an issue **comment** (not a repo commit) with a manual QA table derived from acceptance criteria:
 
@@ -130,32 +144,27 @@ If questions block progress: after approval of the question text, `create_issue_
 
 ### Step 6: Apply (after approval)
 
-Label helpers:
-
-- Current `needs/*` id: from `get_issue.labels`
-- Target id: from another issue with that label (`list_issues` + `labels` filter) or from labels already seen this session
-- `needs/*` are exclusive — still `remove_issue_label` (old) then `add_issue_labels` (new) for clarity
-- Known External org ids (verify if missing): `needs/criteria` 292, `needs/estimate` 293, `question` 322
+Apply label changes with `replace_issue_labels` and the ids in Status updates. "Remove X; add Y" below means replace X with Y in the full list.
 
 Actions by step:
 
 | Step | Mutate |
 |------|--------|
 | criteria → estimate | `edit_issue` full body; remove `needs/criteria`; add `needs/estimate`; remove `question` if present and resolved |
-| estimate → test | `edit_issue` with Story Points filled; remove `needs/estimate`; add `needs/test` |
+| estimate → test | `edit_issue` with Story Points filled; remove `needs/estimate`; add `needs/tests` |
 | estimate → criteria | remove `needs/estimate`; add `needs/criteria`; comment why |
-| test → approval | `create_issue_comment` with test plan; remove `needs/test`; add `needs/approval` |
-| test → criteria | remove `needs/test`; add `needs/criteria`; comment why |
+| test → approval | `create_issue_comment` with test plan; remove `needs/tests`; add `needs/approval` |
+| test → criteria | remove `needs/tests`; add `needs/criteria`; comment why |
 | approval | no label changes |
 
 `edit_issue` replaces the entire body — reconstruct fully.
 
-Do not change title, assignees, milestone, or `type/*` unless asked.
+Do not change title, milestone, or `type/*` unless asked. The only assignee change is adding the user.
 
 ### Step 7: Report back
 
 - Issue URL
-- What changed (body / comment / labels)
+- What changed (body / comment / labels / assignee)
 - Next step for the human (e.g. reply to questions, or remove `needs/approval` then use `develop-issue`)
 
 ## MCP tools
@@ -165,8 +174,9 @@ Do not change title, assignees, milestone, or `type/*` unless asked.
 | Fetch issue | `get_issue` |
 | Comments | `list_issue_comments`, `create_issue_comment` |
 | Update body | `edit_issue` |
-| Labels | `add_issue_labels`, `remove_issue_label` |
-| Find label ids | `list_issues` with `labels` filter |
+| Labels | `replace_issue_labels` (not `remove_issue_label`; it 422s on org labels) |
+| Assign | `get_authenticated_user`, `edit_issue` (`assignees`) |
+| Verify a label id | `get_org_label` |
 
 Read MCP tool schemas before calling.
 
