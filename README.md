@@ -116,6 +116,10 @@ Run the test suite:
 cargo test
 ```
 
+## Contributing
+
+Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report bugs, suggest features, and submit pull requests.
+
 ## Dependencies
 
 - [clap](https://crates.io/crates/clap) - Command line argument parsing
