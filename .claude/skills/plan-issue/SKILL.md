@@ -3,8 +3,8 @@ name: plan-issue
 description: >-
   Advances a Forgejo issue one step through the planning cycle (needs/criteria →
   needs/estimate → needs/tests → needs/approval). Explores the codebase, drafts
-  the step outcome, raises question comments when blocked, assigns the issue to
-  the user, and updates needs/* labels after approval. Use when the user points at a needs/* ticket, asks to plan an
+  the step outcome, raises question comments when blocked, and updates needs/*
+  labels after approval. Use when the user points at a needs/* ticket, asks to plan an
   issue, progress criteria/estimate/test, or run the planning runner manually.
 ---
 
@@ -19,7 +19,7 @@ Manual counterpart to the **Forgejo planning runner**. Progress **one** `needs/*
 
 ## Status updates (always)
 
-- **Assign on pickup:** once Step 2 confirms the issue has a `needs/*` label, call `get_authenticated_user` and take its `login`. Then call `edit_issue` with `assignees` set to the existing assignees plus that login. Do not drop anyone already assigned. This does not wait for draft approval.
+- **Never change assignees.** Planning does not assign the issue to anyone. Leave existing assignees untouched.
 - **Move `needs/*` when the step completes.** Apply the transition as soon as the approved outcome is posted, in the same Step 6 pass. Add `question` when you stop for answers, and remove it once they are answered.
 - **How to change labels:** these are org labels, and `remove_issue_label` returns 422 for them. Use `replace_issue_labels` with the full id list instead: the current ids from `get_issue.labels`, minus the old `needs/*` (or `question`), plus the new one. Keep `type/*` and every unrelated label.
 - **RabbitLabs org label ids.** Listing org labels returns 403 and the `labels` filter is ignored; verify an id with `get_org_label` if needed:
@@ -50,7 +50,7 @@ Only one `needs/*` label at a time (`exclusive`). Never skip ahead.
 ```
 Task Progress:
 - [ ] Step 1: Resolve issue reference
-- [ ] Step 2: Fetch issue + detect needs/* step; assign to user
+- [ ] Step 2: Fetch issue + detect needs/* step
 - [ ] Step 3: Explore codebase (criteria / estimate / test)
 - [ ] Step 4: Draft the step outcome
 - [ ] Step 5: Present draft (and questions if any)
@@ -79,8 +79,6 @@ Use **user-forgejo**:
 If there is **no** `needs/*` label, stop and say this skill is for planning only (use `triage-issue` for idea/epic/investigation/spike/alert/incident).
 
 If `question` is present and comments show unanswered agent questions, **stop** — wait for the human reply (or continue only if they answered in chat / comments).
-
-Otherwise assign the issue to the authenticated user now (see Status updates) before exploring.
 
 ### Step 3: Explore codebase
 
@@ -159,12 +157,12 @@ Actions by step:
 
 `edit_issue` replaces the entire body — reconstruct fully.
 
-Do not change title, milestone, or `type/*` unless asked. The only assignee change is adding the user.
+Do not change title, milestone, assignees, or `type/*` unless asked.
 
 ### Step 7: Report back
 
 - Issue URL
-- What changed (body / comment / labels / assignee)
+- What changed (body / comment / labels)
 - Next step for the human (e.g. reply to questions, or remove `needs/approval` then use `develop-issue`)
 
 ## MCP tools
@@ -175,7 +173,6 @@ Do not change title, milestone, or `type/*` unless asked. The only assignee chan
 | Comments | `list_issue_comments`, `create_issue_comment` |
 | Update body | `edit_issue` |
 | Labels | `replace_issue_labels` (not `remove_issue_label`; it 422s on org labels) |
-| Assign | `get_authenticated_user`, `edit_issue` (`assignees`) |
 | Verify a label id | `get_org_label` |
 
 Read MCP tool schemas before calling.
