@@ -3,11 +3,9 @@ name: Test
 on:
   push:
     branches:
-      - cursor/*
+      - main
+      - develop
       - feature/*
-      - renovate/*
-      - dependabot/*
-      - copilot/*
 
 jobs:
   build:
