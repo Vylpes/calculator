@@ -68,7 +68,9 @@ Keep the ticket's Forgejo status current **as you go**. These updates do not wai
 
 - **Assign on pickup:** once Step 2 confirms the issue is in scope, call `get_authenticated_user` and take its `login`. Then call `edit_issue` with `assignees` set to the existing assignees plus that login. Do not drop anyone already assigned.
 - **Move `step/*` when the work moves.** Apply each transition in the Step 6 table when it happens, not all at once at the end. Add or remove `blocked` the same way.
-- **How to change labels:** these are org labels, and `remove_issue_label` returns 422 for them. Use `replace_issue_labels` with the full id list instead: the current ids from `get_issue.labels`, minus the old `step/*` (or `blocked`), plus the new one. Keep `type/*` and every unrelated label.
+- **How to change labels:** Don't call `remove_issue_label`: it returns 422 `label does not exist` for org-level labels.
+  - **`step/*` (exclusive):** move it by calling `add_issue_labels` with the new label only. Forgejo removes the old `step/*` automatically.
+  - **`blocked` (non-exclusive):** remove it with `replace_issue_labels`, passing the full list of label ids to keep (the current ids from `get_issue.labels` minus `blocked`). Keep `type/*` and every unrelated label.
 - **RabbitLabs org label ids.** Listing org labels returns 403 and the `labels` filter is ignored; verify an id with `get_org_label` if needed:
   - `step/todo` 311, `step/doing` 312, `step/review` 315, `step/testing` 313, `step/uat` 314
   - `blocked` 221, `question` 224
@@ -166,17 +168,17 @@ For `step/testing`, also walk the issue’s QA test-plan comment (from planning)
 - In the `step/doing` run, when moving to `step/review`: mark the PR **ready** (undraft). Self-review in chat/PR description; **do not** submit an Approve review on your own PR
 - `create_pull_request` / `edit_pull_request` via **user-forgejo**; do not merge
 
-**Labels** (`step/*` exclusive; apply with `replace_issue_labels` as described in Status updates):
+**Labels** (`step/*` exclusive; apply as described in Status updates: `add_issue_labels` for the new `step/*`, `replace_issue_labels` to remove `blocked`):
 
 Each run makes only the one transition for its starting label:
 
 | Run starts at | Transition | Mutate |
 |---------------|------------|--------|
-| `step/todo` / none | pickup | assign to authenticated user; replace `step/todo` (or none) with `step/doing`; remove `blocked` if unblocking |
-| `step/doing` | ready for human | remove `step/doing`; add `step/review` |
-| test pass | remove `step/testing`; add `step/uat` |
-| test fail | remove `step/testing`; add `step/todo`; comment failure notes |
-| unclear work | keep or set `step/todo` / `step/doing` as appropriate; add `blocked`; comment |
+| `step/todo` / none | pickup | assign to authenticated user; add `step/doing`; remove `blocked` if unblocking |
+| `step/doing` | ready for human | add `step/review` |
+| `step/testing` | test pass | add `step/uat` |
+| `step/testing` | test fail | add `step/todo`; comment failure notes |
+| any | unclear work | keep or set `step/todo` / `step/doing` as appropriate; add `blocked`; comment |
 
 Label ids: see Status updates.
 
@@ -195,7 +197,7 @@ Do not change `type/*`, milestone, or title unless asked. The only assignee chan
 |--------|------|
 | Fetch issue | `get_issue`, `list_issue_comments` |
 | Comment | `create_issue_comment` |
-| Labels | `replace_issue_labels` (not `remove_issue_label`; it 422s on org labels) |
+| Labels | `add_issue_labels`, `replace_issue_labels` (not `remove_issue_label`) |
 | Assign | `get_authenticated_user`, `edit_issue` (`assignees`) |
 | PRs | `create_pull_request`, `edit_pull_request`, `get_pull_request`, `list_pull_requests` |
 

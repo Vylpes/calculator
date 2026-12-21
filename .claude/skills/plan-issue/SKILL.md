@@ -21,7 +21,9 @@ Manual counterpart to the **Forgejo planning runner**. Progress **one** `needs/*
 
 - **Never change assignees.** Planning does not assign the issue to anyone. Leave existing assignees untouched.
 - **Move `needs/*` when the step completes.** Apply the transition as soon as the approved outcome is posted, in the same Step 6 pass. Add `question` when you stop for answers, and remove it once they are answered.
-- **How to change labels:** these are org labels, and `remove_issue_label` returns 422 for them. Use `replace_issue_labels` with the full id list instead: the current ids from `get_issue.labels`, minus the old `needs/*` (or `question`), plus the new one. Keep `type/*` and every unrelated label.
+- **How to change labels:** Don't call `remove_issue_label`: it returns 422 `label does not exist` for org-level labels.
+  - **`needs/*` (exclusive):** move it by calling `add_issue_labels` with the new label only. Forgejo removes the old `needs/*` automatically.
+  - **`question` (non-exclusive):** remove it with `replace_issue_labels`, passing the full list of label ids to keep (the current ids from `get_issue.labels` minus `question`). Keep `type/*` and every unrelated label.
 - **RabbitLabs org label ids.** Listing org labels returns 403 and the `labels` filter is ignored; verify an id with `get_org_label` if needed:
   - `needs/criteria` 215, `needs/estimate` 216, `needs/tests` 257, `needs/approval` 272
   - `question` 224, `blocked` 221
@@ -142,17 +144,17 @@ If questions block progress: after approval of the question text, `create_issue_
 
 ### Step 6: Apply (after approval)
 
-Apply label changes with `replace_issue_labels` and the ids in Status updates. "Remove X; add Y" below means replace X with Y in the full list.
+Apply label changes as described in Status updates: `add_issue_labels` for the new `needs/*` (the old one drops automatically), `replace_issue_labels` to remove `question`.
 
 Actions by step:
 
 | Step | Mutate |
 |------|--------|
-| criteria → estimate | `edit_issue` full body; remove `needs/criteria`; add `needs/estimate`; remove `question` if present and resolved |
-| estimate → test | `edit_issue` with Story Points filled; remove `needs/estimate`; add `needs/tests` |
-| estimate → criteria | remove `needs/estimate`; add `needs/criteria`; comment why |
-| test → approval | `create_issue_comment` with test plan; remove `needs/tests`; add `needs/approval` |
-| test → criteria | remove `needs/tests`; add `needs/criteria`; comment why |
+| criteria → estimate | `edit_issue` full body; add `needs/estimate`; remove `question` if present and resolved |
+| estimate → test | `edit_issue` with Story Points filled; add `needs/tests` |
+| estimate → criteria | add `needs/criteria`; comment why |
+| test → approval | `create_issue_comment` with test plan; add `needs/approval` |
+| test → criteria | add `needs/criteria`; comment why |
 | approval | no label changes |
 
 `edit_issue` replaces the entire body — reconstruct fully.
@@ -172,7 +174,7 @@ Do not change title, milestone, assignees, or `type/*` unless asked.
 | Fetch issue | `get_issue` |
 | Comments | `list_issue_comments`, `create_issue_comment` |
 | Update body | `edit_issue` |
-| Labels | `replace_issue_labels` (not `remove_issue_label`; it 422s on org labels) |
+| Labels | `add_issue_labels`, `replace_issue_labels` (not `remove_issue_label`) |
 | Verify a label id | `get_org_label` |
 
 Read MCP tool schemas before calling.

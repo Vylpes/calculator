@@ -27,7 +27,7 @@ THEN I understand that the UI edits `$DATA_DIR/cards` and Drive sync remains an 
 ### On approval
 
 - `edit_issue` with full reconstructed body  
-- Remove `needs/criteria` → add `needs/estimate`
+- `add_issue_labels` with `needs/estimate` (Forgejo drops `needs/criteria` automatically)
 
 ---
 
