@@ -150,8 +150,8 @@ Occasionally, you will want to merge changes in the upstream repository (the off
 
 ```bash
 cd calculator
-git checkout main
-git pull https://git.vylpes.xyz/RabbitLabs/calculator.git main
+git checkout develop
+git pull https://git.vylpes.xyz/RabbitLabs/calculator.git develop
 ```
 
 Manage any merge conflicts, commit them, and then push them to your fork.
@@ -178,8 +178,8 @@ Unit tests live alongside the code in `src/`, and integration tests live in `tes
 #### Branches
 
 * `main` holds the latest released code.
-* `release/x.y.z` branches collect the work for an upcoming release.
-* Create your work on a branch named after the issue, e.g. `feature/<issue-number>-short-description`, based on the release branch the issue is planned for.
+* `develop` collects the work for upcoming releases.
+* Create your work on a branch named after the issue, e.g. `feature/<issue-number>-short-description`, based on `develop`.
 
 Keep each branch to a single issue.
 
@@ -194,7 +194,7 @@ The process described here has several goals:
 
 Please follow these steps to have your contribution considered by maintainers:
 
-* Target the `release/*` branch for the milestone the issue is planned for (ask in the issue if you're unsure)
+* Target the `develop` branch
 * Fill in the pull request template
 * Mention the issue number which this pull request relates to
 * Update `README.md` if your change affects how Vyxcalc is built or used

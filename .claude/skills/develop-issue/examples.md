@@ -4,15 +4,15 @@
 
 **Title:** Align docs/effects.md with dynamic unclaimed chance  
 **Labels:** `type/change`, `step/todo`  
-**Milestone:** `0.14.0` (tracking only) → base `main`
+**Milestone:** `0.14.0` (tracking only) → base `develop`
 
 ### Actions
 
 1. Confirm no `needs/*`; criteria are clear → pick up
 2. `step/todo` → `step/doing`
-3. Branch: `feature/528-effects-unclaimed-docs` from `origin/main`
+3. Branch: `feature/528-effects-unclaimed-docs` from `origin/develop`
 4. Edit `docs/effects.md` only; run `cargo test` if needed
-5. Open draft PR → `main` with `Ticket: #528` (no closing keyword)
+5. Open draft PR → `develop` with `Ticket: #528` (no closing keyword)
 6. Stop at `step/doing` and report. **Next run:** finish/self-check, undraft PR, `step/doing` → `step/review`, stop for human approve
 
 ---
