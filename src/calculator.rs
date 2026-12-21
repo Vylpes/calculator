@@ -13,6 +13,8 @@ pub enum CalculatorError {
     DivisionByZero,
     InvalidExpression,
     InvalidNumber(String),
+    UnclosedBracket,
+    UnmatchedClosingBracket,
 }
 
 impl fmt::Display for CalculatorError {
@@ -21,6 +23,12 @@ impl fmt::Display for CalculatorError {
             CalculatorError::DivisionByZero => write!(f, "Error: Division by zero"),
             CalculatorError::InvalidExpression => write!(f, "Error: Invalid expression"),
             CalculatorError::InvalidNumber(s) => write!(f, "Error: Invalid number '{}'", s),
+            CalculatorError::UnclosedBracket => {
+                write!(f, "Error: Unclosed bracket, missing ')'")
+            }
+            CalculatorError::UnmatchedClosingBracket => {
+                write!(f, "Error: Unmatched closing bracket ')'")
+            }
         }
     }
 }
@@ -45,18 +53,29 @@ impl Calculator {
     }
 
     pub fn evaluate(&self, expression: &str) -> Result<f64, CalculatorError> {
-        // Ignore whitespace so "2+3", "2 + 3", and "2  +  3" all parse the same.
-        let compact: String = expression.chars().filter(|c| !c.is_whitespace()).collect();
+        // Ignore whitespace so "2+3", "2 + 3", and "( 2 + 3 )" all parse the same.
+        let chars: Vec<char> = expression.chars().filter(|c| !c.is_whitespace()).collect();
 
-        if compact.is_empty() {
+        if chars.is_empty() {
             return Err(CalculatorError::InvalidExpression);
         }
 
-        let chars: Vec<char> = compact.chars().collect();
-        let mut i = 0;
-        let has_operator = chars.iter().skip(1).any(|ch| matches!(ch, '+' | '-' | '*' | '/'));
+        // Report bracket mistakes before anything else so the user gets a clear message.
+        Self::check_brackets(&chars)?;
 
-        let mut result = match Self::parse_number(&chars, &mut i) {
+        let has_operator = chars
+            .iter()
+            .skip(1)
+            .any(|ch| Operation::from_char(*ch).is_some());
+        let has_brackets = chars.contains(&'(');
+
+        // A lone number (e.g. "5") is not an expression; a bracketed group like "(2 + 3)" is.
+        if !has_operator && !has_brackets {
+            return Err(CalculatorError::InvalidExpression);
+        }
+
+        let mut i = 0;
+        let result = match self.parse_expression(&chars, &mut i) {
             Ok(n) => n,
             // No operator at all (e.g. "invalid") → InvalidExpression; otherwise InvalidNumber
             Err(CalculatorError::InvalidNumber(_)) if !has_operator => {
@@ -65,24 +84,68 @@ impl Calculator {
             Err(e) => return Err(e),
         };
 
-        // Expect "number operator number [operator number]..."
-        if i >= chars.len() {
+        if i < chars.len() {
             return Err(CalculatorError::InvalidExpression);
         }
 
-        while i < chars.len() {
-            let operation = Operation::from_char(chars[i]).ok_or(CalculatorError::InvalidExpression)?;
-            i += 1;
+        Ok(result)
+    }
 
-            if i >= chars.len() {
-                return Err(CalculatorError::InvalidExpression);
+    /// Check that every `(` has a matching `)` and no `)` appears without an open `(`.
+    fn check_brackets(chars: &[char]) -> Result<(), CalculatorError> {
+        let mut depth: usize = 0;
+        for ch in chars {
+            match ch {
+                '(' => depth += 1,
+                ')' => {
+                    depth = depth
+                        .checked_sub(1)
+                        .ok_or(CalculatorError::UnmatchedClosingBracket)?;
+                }
+                _ => {}
             }
+        }
 
-            let right = Self::parse_number(&chars, &mut i)?;
+        if depth > 0 {
+            return Err(CalculatorError::UnclosedBracket);
+        }
+        Ok(())
+    }
+
+    /// Parse "operand operator operand [operator operand]..." starting at `i`,
+    /// evaluating left to right. Stops at the end of input or at a `)`, which
+    /// the caller (a bracketed operand) consumes.
+    fn parse_expression(&self, chars: &[char], i: &mut usize) -> Result<f64, CalculatorError> {
+        let mut result = self.parse_operand(chars, i)?;
+
+        while *i < chars.len() && chars[*i] != ')' {
+            let operation =
+                Operation::from_char(chars[*i]).ok_or(CalculatorError::InvalidExpression)?;
+            *i += 1;
+
+            let right = self.parse_operand(chars, i)?;
             result = self.calculate(result, right, operation)?;
         }
 
         Ok(result)
+    }
+
+    /// Parse a number or a bracketed sub-expression starting at `i`.
+    /// A bracketed group is fully evaluated before it is used by the surrounding operation.
+    fn parse_operand(&self, chars: &[char], i: &mut usize) -> Result<f64, CalculatorError> {
+        if chars.get(*i) != Some(&'(') {
+            return Self::parse_number(chars, i);
+        }
+
+        *i += 1;
+        let value = self.parse_expression(chars, i)?;
+
+        if chars.get(*i) != Some(&')') {
+            return Err(CalculatorError::UnclosedBracket);
+        }
+        *i += 1;
+
+        Ok(value)
     }
 
     /// Parse a number starting at `i`, advancing `i` past the number.
@@ -101,11 +164,14 @@ impl Calculator {
 
         if *i == num_start {
             // No digits after optional sign — not a valid number
-            let bad: String = chars[start..chars.len().min(start + 1)].iter().collect();
-            if Operation::from_char(chars.get(start).copied().unwrap_or('\0')).is_some() {
-                return Err(CalculatorError::InvalidExpression);
+            // Missing operand: end of input, another operator, or a bracket.
+            match chars.get(start) {
+                None | Some('(') | Some(')') => return Err(CalculatorError::InvalidExpression),
+                Some(&ch) if Operation::from_char(ch).is_some() => {
+                    return Err(CalculatorError::InvalidExpression);
+                }
+                Some(&ch) => return Err(CalculatorError::InvalidNumber(ch.to_string())),
             }
-            return Err(CalculatorError::InvalidNumber(bad));
         }
 
         let number_str: String = chars[start..*i].iter().collect();

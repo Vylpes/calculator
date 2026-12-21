@@ -6,7 +6,8 @@ use gtk4::{
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
-use crate::calculator::{Calculator, Operation};
+use crate::calculator::Calculator;
+use crate::expression_input::ExpressionInput;
 
 const APP_ID: &str = "com.vylpes.vyxcalc";
 const ICON_NAME: &str = "com.vylpes.vyxcalc";
@@ -154,10 +155,9 @@ fn build_ui(app: &Application) {
     load_css();
 
     let calculator = Rc::new(Calculator::new());
-    let current_input = Rc::new(RefCell::new(String::new()));
-    let first_number = Rc::new(RefCell::new(0.0));
-    let operation = Rc::new(RefCell::new(None::<Operation>));
-    let waiting_for_operand = Rc::new(RefCell::new(true));
+    // The GUI builds a full expression and evaluates it with the same engine as the CLI,
+    // so brackets and multi-operation chains behave identically in both modes.
+    let input = Rc::new(RefCell::new(ExpressionInput::new()));
 
     // Size to content — avoid leftover empty space under the keypad
     let window = ApplicationWindow::builder()
@@ -184,6 +184,7 @@ fn build_ui(app: &Application) {
     vbox.append(&display);
 
     // Grid layout:
+    // (----- )-----  (brackets double-wide)
     // C  /  *  -
     // 7  8  9  +
     // 4  5  6  +  (+ is double-tall)
@@ -195,6 +196,8 @@ fn build_ui(app: &Application) {
     grid.set_row_homogeneous(true);
     grid.set_column_homogeneous(true);
 
+    let open_bracket_btn = styled_button("(", &[]);
+    let close_bracket_btn = styled_button(")", &[]);
     let clear_btn = styled_button("C", &["calc-btn-clear"]);
     let divide_btn = styled_button("/", &[]);
     let multiply_btn = styled_button("*", &[]);
@@ -214,273 +217,151 @@ fn build_ui(app: &Application) {
     let equals_btn = styled_button("=", &["calc-btn-equals-primary"]);
 
     // attach(child, column, row, width, height)
-    grid.attach(&clear_btn, 0, 0, 1, 1);
-    grid.attach(&divide_btn, 1, 0, 1, 1);
-    grid.attach(&multiply_btn, 2, 0, 1, 1);
-    grid.attach(&subtract_btn, 3, 0, 1, 1);
+    grid.attach(&open_bracket_btn, 0, 0, 2, 1);
+    grid.attach(&close_bracket_btn, 2, 0, 2, 1);
 
-    grid.attach(&btn7, 0, 1, 1, 1);
-    grid.attach(&btn8, 1, 1, 1, 1);
-    grid.attach(&btn9, 2, 1, 1, 1);
-    grid.attach(&add_btn, 3, 1, 1, 2); // + double-tall
+    grid.attach(&clear_btn, 0, 1, 1, 1);
+    grid.attach(&divide_btn, 1, 1, 1, 1);
+    grid.attach(&multiply_btn, 2, 1, 1, 1);
+    grid.attach(&subtract_btn, 3, 1, 1, 1);
 
-    grid.attach(&btn4, 0, 2, 1, 1);
-    grid.attach(&btn5, 1, 2, 1, 1);
-    grid.attach(&btn6, 2, 2, 1, 1);
+    grid.attach(&btn7, 0, 2, 1, 1);
+    grid.attach(&btn8, 1, 2, 1, 1);
+    grid.attach(&btn9, 2, 2, 1, 1);
+    grid.attach(&add_btn, 3, 2, 1, 2); // + double-tall
 
-    grid.attach(&btn1, 0, 3, 1, 1);
-    grid.attach(&btn2, 1, 3, 1, 1);
-    grid.attach(&btn3, 2, 3, 1, 1);
-    grid.attach(&equals_btn, 3, 3, 1, 2); // = double-tall
+    grid.attach(&btn4, 0, 3, 1, 1);
+    grid.attach(&btn5, 1, 3, 1, 1);
+    grid.attach(&btn6, 2, 3, 1, 1);
 
-    grid.attach(&btn0, 0, 4, 2, 1); // 0 double-wide
-    grid.attach(&dot_btn, 2, 4, 1, 1);
+    grid.attach(&btn1, 0, 4, 1, 1);
+    grid.attach(&btn2, 1, 4, 1, 1);
+    grid.attach(&btn3, 2, 4, 1, 1);
+    grid.attach(&equals_btn, 3, 4, 1, 2); // = double-tall
+
+    grid.attach(&btn0, 0, 5, 2, 1); // 0 double-wide
+    grid.attach(&dot_btn, 2, 5, 1, 1);
 
     vbox.append(&grid);
     window.set_child(Some(&vbox));
 
-    // Number button connections
-    let number_buttons = vec![
-        (&btn0, "0"),
-        (&btn1, "1"),
-        (&btn2, "2"),
-        (&btn3, "3"),
-        (&btn4, "4"),
-        (&btn5, "5"),
-        (&btn6, "6"),
-        (&btn7, "7"),
-        (&btn8, "8"),
-        (&btn9, "9"),
-    ];
-
-    for (button, digit) in number_buttons {
-        let display_clone = display.clone();
-        let current_input_clone = current_input.clone();
-        let waiting_for_operand_clone = waiting_for_operand.clone();
-        let digit = digit.to_string();
-
-        button.connect_clicked(move |_| {
-            if *waiting_for_operand_clone.borrow() {
-                current_input_clone.borrow_mut().clear();
-                *waiting_for_operand_clone.borrow_mut() = false;
-            }
-
-            current_input_clone.borrow_mut().push_str(&digit);
-            display_clone.set_text(&current_input_clone.borrow());
-        });
-    }
-
-    // Decimal point button
-    {
-        let display_clone = display.clone();
-        let current_input_clone = current_input.clone();
-        let waiting_for_operand_clone = waiting_for_operand.clone();
-
-        dot_btn.connect_clicked(move |_| {
-            if *waiting_for_operand_clone.borrow() {
-                current_input_clone.replace("0.".to_string());
-                *waiting_for_operand_clone.borrow_mut() = false;
-            } else if !current_input_clone.borrow().contains('.') {
-                current_input_clone.borrow_mut().push('.');
-            }
-            display_clone.set_text(&current_input_clone.borrow());
-        });
-    }
-
-    // Apply an operator, evaluating any pending left-to-right chain first.
-    let apply_operation = {
+    // Redraw the display from the current expression.
+    let refresh = {
         let display = display.clone();
-        let current_input = current_input.clone();
-        let first_number = first_number.clone();
-        let operation = operation.clone();
-        let waiting_for_operand = waiting_for_operand.clone();
-        let calculator = calculator.clone();
-
-        Rc::new(move |next_op: Operation| {
-            let input = current_input.borrow().clone();
-            let Ok(number) = input.parse::<f64>() else {
-                return;
-            };
-
-            // Snapshot RefCell state first — temporaries from .borrow() in `if`/`match`
-            // scrutinees live for the whole expression and panic on later borrow_mut.
-            let waiting = *waiting_for_operand.borrow();
-            let pending = operation.borrow().clone();
-            let first = *first_number.borrow();
-
-            // If an operation is pending and a new operand was entered, fold it in
-            // left-to-right before starting the next operation.
-            if !waiting {
-                if let Some(pending_op) = pending {
-                    match calculator.calculate(first, number, pending_op) {
-                        Ok(result) => {
-                            let result_str = if result.fract() == 0.0 {
-                                format!("{}", result as i64)
-                            } else {
-                                format!("{}", result)
-                            };
-                            display.set_text(&result_str);
-                            current_input.replace(result_str);
-                            *first_number.borrow_mut() = result;
-                        }
-                        Err(_) => {
-                            display.set_text("Error");
-                            current_input.replace("0".to_string());
-                            *first_number.borrow_mut() = 0.0;
-                            *operation.borrow_mut() = None;
-                            *waiting_for_operand.borrow_mut() = true;
-                            return;
-                        }
-                    }
-                } else {
-                    *first_number.borrow_mut() = number;
-                }
-            } else if pending.is_none() {
-                *first_number.borrow_mut() = number;
-            }
-            // else: consecutive operators — keep first_number, replace pending op
-
-            *operation.borrow_mut() = Some(next_op);
-            *waiting_for_operand.borrow_mut() = true;
+        let input = input.clone();
+        Rc::new(move || {
+            display.set_text(&input.borrow().display());
+            display.set_tooltip_text(None);
         })
     };
 
-    // Operation buttons
-    let operation_buttons = vec![
-        (&add_btn, Operation::Add),
-        (&subtract_btn, Operation::Subtract),
-        (&multiply_btn, Operation::Multiply),
-        (&divide_btn, Operation::Divide),
-    ];
-
-    for (button, op) in operation_buttons {
-        let apply_operation = apply_operation.clone();
-        button.connect_clicked(move |_| apply_operation(op.clone()));
-    }
+    // Run an edit on the expression, then redraw.
+    let edit = {
+        let input = input.clone();
+        let refresh = refresh.clone();
+        Rc::new(move |f: &dyn Fn(&mut ExpressionInput)| {
+            f(&mut input.borrow_mut());
+            refresh();
+        })
+    };
 
     let evaluate = {
         let display = display.clone();
-        let current_input = current_input.clone();
-        let first_number = first_number.clone();
-        let operation = operation.clone();
-        let waiting_for_operand = waiting_for_operand.clone();
+        let input = input.clone();
         let calculator = calculator.clone();
-
         Rc::new(move || {
-            let op = operation.borrow().clone();
-            if let Some(operation_value) = op {
-                let input = current_input.borrow().clone();
-                if let Ok(second_number) = input.parse::<f64>() {
-                    let first = *first_number.borrow();
-                    match calculator.calculate(first, second_number, operation_value) {
-                        Ok(result) => {
-                            let result_str = if result.fract() == 0.0 {
-                                format!("{}", result as i64)
-                            } else {
-                                format!("{}", result)
-                            };
-                            display.set_text(&result_str);
-                            current_input.replace(result_str);
-                        }
-                        Err(_e) => {
-                            display.set_text("Error");
-                            current_input.replace("0".to_string());
-                        }
-                    }
-                    *operation.borrow_mut() = None;
-                    *waiting_for_operand.borrow_mut() = true;
+            // Bind the result first so the RefCell borrow ends before the match.
+            let outcome = input.borrow_mut().evaluate(&calculator);
+            match outcome {
+                Some(Ok(result)) => {
+                    display.set_text(&result);
+                    display.set_tooltip_text(None);
                 }
+                Some(Err(e)) => {
+                    // Keep the display short; the full message is in the tooltip.
+                    display.set_text("Error");
+                    display.set_tooltip_text(Some(&e.to_string()));
+                }
+                None => {}
             }
         })
     };
+
+    // Button connections
+    let char_buttons = vec![
+        (&btn0, '0'),
+        (&btn1, '1'),
+        (&btn2, '2'),
+        (&btn3, '3'),
+        (&btn4, '4'),
+        (&btn5, '5'),
+        (&btn6, '6'),
+        (&btn7, '7'),
+        (&btn8, '8'),
+        (&btn9, '9'),
+        (&dot_btn, '.'),
+        (&add_btn, '+'),
+        (&subtract_btn, '-'),
+        (&multiply_btn, '*'),
+        (&divide_btn, '/'),
+        (&open_bracket_btn, '('),
+        (&close_bracket_btn, ')'),
+    ];
+
+    for (button, ch) in char_buttons {
+        let edit = edit.clone();
+        button.connect_clicked(move |_| edit(&|input| push_char(input, ch)));
+    }
 
     {
         let evaluate = evaluate.clone();
         equals_btn.connect_clicked(move |_| evaluate());
     }
 
-    // Clear button
     {
-        let display_clone = display.clone();
-        let current_input_clone = current_input.clone();
-        let first_number_clone = first_number.clone();
-        let operation_clone = operation.clone();
-        let waiting_for_operand_clone = waiting_for_operand.clone();
-
-        clear_btn.connect_clicked(move |_| {
-            display_clone.set_text("0");
-            current_input_clone.replace("0".to_string());
-            *first_number_clone.borrow_mut() = 0.0;
-            *operation_clone.borrow_mut() = None;
-            *waiting_for_operand_clone.borrow_mut() = true;
-        });
+        let edit = edit.clone();
+        clear_btn.connect_clicked(move |_| edit(&|input| input.clear()));
     }
 
     // Keyboard input mirrors button behaviour
     {
-        let display_clone = display.clone();
-        let current_input_clone = current_input.clone();
-        let first_number_clone = first_number.clone();
-        let operation_clone = operation.clone();
-        let waiting_for_operand_clone = waiting_for_operand.clone();
+        let edit = edit.clone();
         let evaluate = evaluate.clone();
-        let apply_operation = apply_operation.clone();
 
         let key_controller = gtk4::EventControllerKey::new();
         key_controller.connect_key_pressed(move |_, key, _, _| {
             use gtk4::gdk::Key;
 
-            let handle_digit = |digit: &str| {
-                if *waiting_for_operand_clone.borrow() {
-                    current_input_clone.borrow_mut().clear();
-                    *waiting_for_operand_clone.borrow_mut() = false;
-                }
-                current_input_clone.borrow_mut().push_str(digit);
-                display_clone.set_text(&current_input_clone.borrow());
+            let ch = match key {
+                Key::_0 | Key::KP_0 => Some('0'),
+                Key::_1 | Key::KP_1 => Some('1'),
+                Key::_2 | Key::KP_2 => Some('2'),
+                Key::_3 | Key::KP_3 => Some('3'),
+                Key::_4 | Key::KP_4 => Some('4'),
+                Key::_5 | Key::KP_5 => Some('5'),
+                Key::_6 | Key::KP_6 => Some('6'),
+                Key::_7 | Key::KP_7 => Some('7'),
+                Key::_8 | Key::KP_8 => Some('8'),
+                Key::_9 | Key::KP_9 => Some('9'),
+                Key::period | Key::KP_Decimal => Some('.'),
+                Key::plus | Key::KP_Add => Some('+'),
+                Key::minus | Key::KP_Subtract => Some('-'),
+                Key::asterisk | Key::KP_Multiply => Some('*'),
+                Key::slash | Key::KP_Divide => Some('/'),
+                Key::parenleft => Some('('),
+                Key::parenright => Some(')'),
+                _ => None,
             };
 
+            if let Some(ch) = ch {
+                edit(&|input| push_char(input, ch));
+                return glib::Propagation::Stop;
+            }
+
             match key {
-                Key::_0 | Key::KP_0 => handle_digit("0"),
-                Key::_1 | Key::KP_1 => handle_digit("1"),
-                Key::_2 | Key::KP_2 => handle_digit("2"),
-                Key::_3 | Key::KP_3 => handle_digit("3"),
-                Key::_4 | Key::KP_4 => handle_digit("4"),
-                Key::_5 | Key::KP_5 => handle_digit("5"),
-                Key::_6 | Key::KP_6 => handle_digit("6"),
-                Key::_7 | Key::KP_7 => handle_digit("7"),
-                Key::_8 | Key::KP_8 => handle_digit("8"),
-                Key::_9 | Key::KP_9 => handle_digit("9"),
-                Key::period | Key::KP_Decimal => {
-                    if *waiting_for_operand_clone.borrow() {
-                        current_input_clone.replace("0.".to_string());
-                        *waiting_for_operand_clone.borrow_mut() = false;
-                    } else if !current_input_clone.borrow().contains('.') {
-                        current_input_clone.borrow_mut().push('.');
-                    }
-                    display_clone.set_text(&current_input_clone.borrow());
-                }
-                Key::plus | Key::KP_Add => apply_operation(Operation::Add),
-                Key::minus | Key::KP_Subtract => apply_operation(Operation::Subtract),
-                Key::asterisk | Key::KP_Multiply => apply_operation(Operation::Multiply),
-                Key::slash | Key::KP_Divide => apply_operation(Operation::Divide),
                 Key::Return | Key::KP_Enter | Key::equal | Key::KP_Equal => evaluate(),
-                Key::Escape | Key::Delete | Key::c | Key::C => {
-                    display_clone.set_text("0");
-                    current_input_clone.replace("0".to_string());
-                    *first_number_clone.borrow_mut() = 0.0;
-                    *operation_clone.borrow_mut() = None;
-                    *waiting_for_operand_clone.borrow_mut() = true;
-                }
-                Key::BackSpace => {
-                    let mut input = current_input_clone.borrow_mut();
-                    input.pop();
-                    if input.is_empty() {
-                        *waiting_for_operand_clone.borrow_mut() = true;
-                        display_clone.set_text("0");
-                    } else {
-                        display_clone.set_text(&input);
-                    }
-                }
+                Key::Escape | Key::Delete | Key::c | Key::C => edit(&|input| input.clear()),
+                Key::BackSpace => edit(&|input| input.backspace()),
                 _ => return glib::Propagation::Proceed,
             }
 
@@ -490,4 +371,16 @@ fn build_ui(app: &Application) {
     }
 
     window.present();
+}
+
+/// Route a button/key character to the matching expression edit.
+fn push_char(input: &mut ExpressionInput, ch: char) {
+    match ch {
+        '0'..='9' => input.push_digit(ch),
+        '.' => input.push_decimal(),
+        '+' | '-' | '*' | '/' => input.push_operator(ch),
+        '(' => input.open_bracket(),
+        ')' => input.close_bracket(),
+        _ => {}
+    }
 }

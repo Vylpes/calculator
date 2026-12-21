@@ -8,6 +8,7 @@ A desktop calculator application written in Rust with both CLI and GUI modes.
 - **Session History**: In interactive CLI mode, use Up/Down to recall expressions from the current session
 - **GUI Mode**: Graphical calculator interface built with GTK4
 - **Basic Operations**: Addition (+), Subtraction (-), Multiplication (*), Division (/)
+- **Brackets**: Group with round brackets `( )`, including nested groups, in both CLI and GUI
 - **Error Handling**: Proper error messages for invalid input and division by zero
 
 ## Building
@@ -38,6 +39,9 @@ cargo build --release
 
 ./target/release/vyxcalc cli "5 * 7"
 # Output: 35
+
+./target/release/vyxcalc cli "(2 + 3) * 4"
+# Output: 20
 ```
 
 #### Interactive Mode
@@ -70,9 +74,15 @@ In interactive mode, Up and Down cycle through expressions from the current sess
 This opens a graphical calculator window with:
 - Number buttons (0-9)
 - Operation buttons (+, -, *, /)
+- Bracket buttons (`(`, `)`)
 - Equals button (=)
 - Clear button (C)
 - Decimal point button (.)
+
+The GUI builds the whole expression on the display (e.g. `(2+3)*4`) and evaluates it
+with the same engine as the CLI when you press `=`, so results match between modes.
+The keyboard works too, including `(` and `)`. If the expression is invalid the display
+shows `Error`; hover over it to see the full message.
 
 ## Expression Format
 
@@ -87,12 +97,21 @@ Examples:
 - `15 / 3`
 - `5 + 2 * 6` → `42` (evaluated as `(5 + 2) * 6`)
 
+Round brackets group sub-expressions, which are evaluated before the surrounding
+operations. Groups can be nested, and spaces inside brackets are optional:
+- `(2 + 3) * 4` → `20`
+- `2 + (3 * 4)` → `14`
+- `((2 + 3) * 2) - 1` → `9`
+- `( 2 + 3 ) * 4` → `20`
+
 ## Error Handling
 
 The calculator handles various error cases:
 - Division by zero: `Error: Division by zero`
 - Invalid expressions: `Error: Invalid expression`
 - Invalid numbers: `Error: Invalid number 'abc'`
+- Unclosed brackets (`(2 + 3`): `Error: Unclosed bracket, missing ')'`
+- Unmatched closing brackets (`2 + 3)`): `Error: Unmatched closing bracket ')'`
 
 ## Arch package (desktop launcher)
 

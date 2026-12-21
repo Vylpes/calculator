@@ -125,3 +125,122 @@ fn test_session_history_is_session_scoped() {
     assert!(second.is_empty());
     assert_eq!(second.previous(), None);
 }
+#[test]
+fn test_brackets_evaluated_first() {
+    let calc = Calculator::new();
+
+    assert_eq!(calc.evaluate("(2 + 3) * 4").unwrap(), 20.0);
+    assert_eq!(calc.evaluate("2 + (3 * 4)").unwrap(), 14.0);
+    // Without brackets this would be (10 - 2) * 3 = 24 left to right
+    assert_eq!(calc.evaluate("10 - (2 * 3)").unwrap(), 4.0);
+    assert_eq!(calc.evaluate("(2 + 3)").unwrap(), 5.0);
+    assert_eq!(calc.evaluate("(2 + 3) * (1 + 1)").unwrap(), 10.0);
+}
+
+#[test]
+fn test_nested_brackets() {
+    let calc = Calculator::new();
+
+    assert_eq!(calc.evaluate("((2 + 3) * 2) - 1").unwrap(), 9.0);
+    assert_eq!(calc.evaluate("2 * (3 + (4 - 1))").unwrap(), 12.0);
+    assert_eq!(calc.evaluate("(((1 + 1)))").unwrap(), 2.0);
+}
+
+#[test]
+fn test_brackets_ignore_whitespace() {
+    let calc = Calculator::new();
+
+    assert_eq!(calc.evaluate("( 2 + 3 ) * 4").unwrap(), 20.0);
+    assert_eq!(calc.evaluate("(2+3)*4").unwrap(), 20.0);
+}
+
+#[test]
+fn test_brackets_with_negative_numbers() {
+    let calc = Calculator::new();
+
+    assert_eq!(calc.evaluate("(-2 + 5) * 2").unwrap(), 6.0);
+    assert_eq!(calc.evaluate("3 * (-2)").unwrap(), -6.0);
+}
+
+#[test]
+fn test_unclosed_brackets() {
+    let calc = Calculator::new();
+
+    assert!(matches!(
+        calc.evaluate("(2 + 3"),
+        Err(CalculatorError::UnclosedBracket)
+    ));
+    assert!(matches!(
+        calc.evaluate("((2 + 3)"),
+        Err(CalculatorError::UnclosedBracket)
+    ));
+    assert!(matches!(
+        calc.evaluate("(2 + 3) * (4"),
+        Err(CalculatorError::UnclosedBracket)
+    ));
+}
+
+#[test]
+fn test_unmatched_closing_brackets() {
+    let calc = Calculator::new();
+
+    assert!(matches!(
+        calc.evaluate("2 + 3)"),
+        Err(CalculatorError::UnmatchedClosingBracket)
+    ));
+    assert!(matches!(
+        calc.evaluate("(2 + 3))"),
+        Err(CalculatorError::UnmatchedClosingBracket)
+    ));
+    assert!(matches!(
+        calc.evaluate(")2 + 3("),
+        Err(CalculatorError::UnmatchedClosingBracket)
+    ));
+}
+
+#[test]
+fn test_bracket_error_messages() {
+    assert_eq!(
+        CalculatorError::UnclosedBracket.to_string(),
+        "Error: Unclosed bracket, missing ')'"
+    );
+    assert_eq!(
+        CalculatorError::UnmatchedClosingBracket.to_string(),
+        "Error: Unmatched closing bracket ')'"
+    );
+}
+
+#[test]
+fn test_invalid_bracket_contents() {
+    let calc = Calculator::new();
+
+    assert!(matches!(
+        calc.evaluate("()"),
+        Err(CalculatorError::InvalidExpression)
+    ));
+    assert!(matches!(
+        calc.evaluate("(2 +) * 3"),
+        Err(CalculatorError::InvalidExpression)
+    ));
+    assert!(matches!(
+        calc.evaluate("2 (3 + 4)"),
+        Err(CalculatorError::InvalidExpression)
+    ));
+    assert!(matches!(
+        calc.evaluate("(2 + 3) 4"),
+        Err(CalculatorError::InvalidExpression)
+    ));
+    assert!(matches!(
+        calc.evaluate("(1 / 0) + 2"),
+        Err(CalculatorError::DivisionByZero)
+    ));
+}
+
+#[test]
+fn test_single_number_is_still_invalid() {
+    let calc = Calculator::new();
+    assert!(matches!(
+        calc.evaluate("5"),
+        Err(CalculatorError::InvalidExpression)
+    ));
+}
