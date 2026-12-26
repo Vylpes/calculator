@@ -2,8 +2,8 @@
 name: develop-issue
 description: >-
   Implements an approved Forgejo issue through the development cycle (step/todo →
-  step/doing → step/review → step/testing → step/uat): branches from main
-  (trunk-based) into short-lived feature/*, codes against acceptance criteria, opens a WIP PR, assigns the
+  step/doing → step/review → step/testing → step/uat): branches from develop
+  into short-lived feature/*, codes against acceptance criteria, opens a WIP PR, assigns the
   issue to the user, and advances one step/* label per run. Use when the user points at a bug/defect/dependencies/story/change
   ticket, asks to develop/implement an issue, or run the development runner manually.
 ---
@@ -81,7 +81,7 @@ Keep the ticket's Forgejo status current **as you go**. These updates do not wai
 Task Progress:
 - [ ] Step 1: Resolve issue reference
 - [ ] Step 2: Fetch issue + confirm developable; note the current step/*; assign to user (step/todo → step/doing)
-- [ ] Step 3: Create/use short-lived feature/* branch from main
+- [ ] Step 3: Create/use short-lived feature/* branch from develop
 - [ ] Step 4: Implement (criteria + codebase)
 - [ ] Step 5: Verify (lint/test/build as appropriate)
 - [ ] Step 6: Open or update PR; make this run's one step/* transition
@@ -114,23 +114,23 @@ Once it is in scope, apply the pickup status update **before branching**. Assign
 
 ### Step 3: Branching
 
-The repo uses **trunk-based development**: `main` is the trunk and the only long-lived branch. There are no `release/*` or `hotfix/*` branches; every change (features, bug fixes, urgent fixes) branches from and merges back into `main`. Releases are cut from `main` (e.g. tags), not from release branches.
+`develop` is the working branch: every change (features, bug fixes, urgent fixes) branches from and merges back into `develop` via PR. `main` holds the latest released code; do not branch from or target it.
 
 | Situation | Base | Working branch |
 |-----------|------|----------------|
-| Any work (story, change, bug, defect, dependencies, urgent fix) | `main` | `feature/{index}-{short-slug}` |
+| Any work (story, change, bug, defect, dependencies, urgent fix) | `develop` | `feature/{index}-{short-slug}` |
 | Human branch already exists for the issue | Use that branch; do not rename | — |
 
 ```bash
 git fetch origin
-git checkout -B feature/{index}-{short-slug} origin/main
+git checkout -B feature/{index}-{short-slug} origin/develop
 ```
 
 - The issue milestone does **not** pick a base branch; it is only for tracking.
 - Keep branches **short-lived** and small: one issue per branch, no unrelated tickets. If a ticket is large, ask whether to split it rather than holding a long-running branch.
-- Keep the branch current with `main` (`git fetch origin && git rebase origin/main`) before pushing / marking ready; resolve conflicts on the working branch.
+- Keep the branch current with `develop` (`git fetch origin && git rebase origin/develop`) before pushing / marking ready; resolve conflicts on the working branch.
 - Push with `-u` when opening/updating the PR. `--force-with-lease` is fine on your own `feature/*` branch after a rebase.
-- Never commit or push directly to `main`; changes land via PR only.
+- Never commit or push directly to `develop` or `main`; changes land via PR only.
 
 ### Step 4: Implement
 
@@ -138,7 +138,7 @@ git checkout -B feature/{index}-{short-slug} origin/main
 2. Implement against acceptance criteria / reported vs expected behaviour.
 3. Follow existing repo patterns (Rust modules under `src/`, integration tests in `tests/`, README when user-facing behaviour changes).
 4. Keep scope tight — no drive-by refactors.
-5. Commit when the user asks, or when needed to push a WIP PR; follow repo commit style. Never push to `main` directly or force-push it.
+5. Commit when the user asks, or when needed to push a WIP PR; follow repo commit style. Never push to `develop` or `main` directly or force-push them.
 
 ### Step 5: Verify
 
@@ -159,7 +159,7 @@ For `step/testing`, also walk the issue’s QA test-plan comment (from planning)
 
 **PR**
 
-- Head: `feature/{index}-{short-slug}` → base: `main`
+- Head: `feature/{index}-{short-slug}` → base: `develop`
 - Title: concise; include `(#{index})`
 - Body: use `.forgejo/PULL_REQUEST_TEMPLATE.md` if it exists; link the issue as a plain reference (e.g. `Ticket: #{index}`); summarize changes + how tested
 - **Never use closing keywords** (`Fixes`, `Closes`, `Resolves` and their variants) for the issue in the PR title, body or commit messages. The issue must stay open after merge so it can go through `step/testing` and `step/uat`. The human closes it after UAT.
