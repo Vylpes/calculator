@@ -18,7 +18,9 @@ Manual counterpart to the **Forgejo triage runner**. Work a user-specified triag
 
 - **Assign the parent on pickup:** once Step 2 confirms a triage type, call `get_authenticated_user` and take its `login`. Then call `edit_issue` with `assignees` set to the existing assignees plus that login. Do not drop anyone already assigned. This does not wait for proposal approval. Child tickets you create stay **unassigned**.
 - **Labels:** add `question` to the parent when you stop for answers, and remove it once they are answered. If the parent carries a `step/*` label, move it as the work moves (`step/todo` → `step/doing` on pickup).
-- **How to change labels:** these are org labels, and `remove_issue_label` returns 422 for them. Use `replace_issue_labels` with the full id list instead: the current ids from `get_issue.labels`, minus the old label, plus the new one. Keep `type/*` and every unrelated label.
+- **How to change labels:** Don't call `remove_issue_label`: it returns 422 `label does not exist` for org-level labels.
+  - **`step/*` (exclusive):** move it by calling `add_issue_labels` with the new label only. Forgejo removes the old `step/*` automatically.
+  - **`question` (non-exclusive):** remove it with `replace_issue_labels`, passing the full list of label ids to keep (the current ids from `get_issue.labels` minus `question`). Keep `type/*` and every unrelated label.
 - **RabbitLabs org label ids.** Listing org labels returns 403 and the `labels` filter is ignored; verify an id with `get_org_label` if needed:
   - `needs/criteria` 215, `question` 224, `blocked` 221, `step/todo` 311, `step/doing` 312
   - `type/story` 209, `type/epic` 210, `type/idea` 265, `type/change` 273, `type/bug` 207, `type/spike` 212, `type/investigation` 306
@@ -158,7 +160,7 @@ Do not merge, branch, or implement.
 | Comment | `create_issue_comment` |
 | Create | `create_issue` |
 | Edit parent | `edit_issue` |
-| Labels | `replace_issue_labels` (not `remove_issue_label`; it 422s on org labels) |
+| Labels | `add_issue_labels`, `replace_issue_labels` (not `remove_issue_label`) |
 | Assign parent | `get_authenticated_user`, `edit_issue` (`assignees`) |
 
 Read MCP tool schemas before calling.
